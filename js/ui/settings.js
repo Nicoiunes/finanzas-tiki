@@ -30,15 +30,6 @@ export function renderSettings() {
       </div>
     </div>
 
-    <div class="section-title">API de Claude</div>
-    <div class="card">
-      <div class="field mt-0" style="margin-bottom:0">
-        <label for="api-key">API Key</label>
-        <input type="password" id="api-key" placeholder="sk-ant-..." value="${settings.apiKey || ''}" autocomplete="off">
-        <div class="field-hint">Se guarda solo en este dispositivo. Necesaria para el registro por lenguaje natural. Generala en console.anthropic.com — el uso tiene costo por token.</div>
-      </div>
-    </div>
-
     <div class="section-title">Backup</div>
     <div class="card">
       <p class="text-muted" style="font-size:13px; margin-bottom:14px">Tus datos viven solo en este navegador. Exportá un backup para no perderlos si cambiás de dispositivo o borrás el sitio.</p>
@@ -55,11 +46,6 @@ export function renderSettings() {
     if (!value || value <= 0) { showToast('El tipo de cambio debe ser mayor a cero.', 'error'); return; }
     updateSettings({ exchangeRate: value });
     showToast('Tipo de cambio actualizado.');
-  });
-
-  document.getElementById('api-key').addEventListener('change', (e) => {
-    updateSettings({ apiKey: e.target.value.trim() });
-    showToast('API key guardada.');
   });
 
   document.querySelectorAll('[data-theme-opt]').forEach((btn) => {
@@ -85,8 +71,6 @@ export function renderSettings() {
       const parsed = parseImportFile(text);
       if (!parsed) return;
       if (!confirm('Esto reemplaza tus datos actuales con los del backup. ¿Continuar?')) return;
-      const currentApiKey = getData().settings.apiKey;
-      parsed.settings.apiKey = currentApiKey;
       replaceData(parsed);
       applyTheme(parsed.settings.theme);
       showToast('Datos importados correctamente.');

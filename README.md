@@ -6,12 +6,6 @@ PWA de control financiero personal: sueldo fijo + bono variable repartido en gas
 
 Abrí la URL publicada en el celular (Safari en iOS, Chrome en Android) y usá "Agregar a pantalla de inicio" — queda instalada como una app nativa, funciona offline después de la primera carga.
 
-## API de Claude (registro por lenguaje natural)
-
-1. Generá una API key en [console.anthropic.com](https://console.anthropic.com).
-2. Pegala en **Ajustes → API de Claude** dentro de la app. Se guarda solo en el `localStorage` de tu dispositivo, nunca se sube a ningún servidor.
-3. El uso de la API tiene costo por token (no es gratis) — para un texto corto el costo es de fracciones de centavo por movimiento registrado.
-
 ## Backup de datos
 
 Todos los datos viven en `localStorage` del navegador. Desde **Ajustes → Backup** podés exportar un JSON y volver a importarlo si cambiás de dispositivo o borrás el sitio.

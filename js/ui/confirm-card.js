@@ -12,7 +12,7 @@ function closeModal() {
 }
 
 export function openConfirmModal({ initial = {}, editingId = null, onSaved = null } = {}) {
-  titleEl.textContent = editingId ? 'Editar movimiento' : 'Confirmá el movimiento';
+  titleEl.textContent = editingId ? 'Editar movimiento' : 'Nuevo movimiento';
   const type = initial.type || 'life';
   const amount = initial.amount ?? '';
   const subcategory = initial.subcategory || SUBCATEGORIES[type][0];

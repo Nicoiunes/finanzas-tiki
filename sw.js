@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finanzas-tiki-v1';
+const CACHE_NAME = 'finanzas-tiki-v2';
 
 const PRECACHE_PATHS = [
   './',
@@ -12,7 +12,6 @@ const PRECACHE_PATHS = [
   './js/format.js',
   './js/theme.js',
   './js/categories.js',
-  './js/ai.js',
   './js/charts.js',
   './js/ui/home.js',
   './js/ui/income.js',

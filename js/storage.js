@@ -9,8 +9,7 @@ function defaultData() {
     settings: {
       investPercent: 27,
       exchangeRate: 1000,
-      theme: 'system',
-      apiKey: ''
+      theme: 'system'
     },
     incomes: [],
     goals: [],
@@ -50,9 +49,7 @@ export function saveData(data) {
 
 export function exportData(data) {
   try {
-    const { apiKey, ...settingsWithoutKey } = data.settings;
-    const exportable = { ...data, settings: settingsWithoutKey };
-    const blob = new Blob([JSON.stringify(exportable, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const date = new Date().toISOString().slice(0, 10);
