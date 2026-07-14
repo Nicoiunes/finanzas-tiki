@@ -1,15 +1,42 @@
-import { getData, updateSettings, replaceData } from '../state.js';
-import { exportData, parseImportFile } from '../storage.js';
+import { getData, updateSettings } from '../state.js';
+import { exportData, loadLegacyData } from '../storage.js';
+import { hasMigrated, accountIsEmpty, importLegacyData } from '../migration.js';
+import { getCurrentEmail, signOut } from '../auth.js';
 import { showToast } from './toast.js';
 import { applyTheme } from '../theme.js';
+import { escapeHtml } from '../format.js';
 
 const container = document.getElementById('settings-content');
+
+function legacyImportSection() {
+  const legacy = loadLegacyData();
+  const hasLegacyMovements = legacy && legacy.movements.length > 0;
+  if (!hasLegacyMovements || hasMigrated() || !accountIsEmpty()) return '';
+  return `
+    <div class="section-title">Datos anteriores</div>
+    <div class="card">
+      <p class="text-muted" style="font-size:13px; margin-bottom:14px">
+        Encontramos datos de la versión anterior de la app guardados en este dispositivo
+        (${legacy.movements.length} movimiento${legacy.movements.length === 1 ? '' : 's'}). ¿Los importamos a tu cuenta?
+      </p>
+      <button class="btn btn-primary" id="btn-import-legacy" type="button">Importar mis datos anteriores</button>
+    </div>
+  `;
+}
 
 export function renderSettings() {
   const { settings } = getData();
 
+  const email = getCurrentEmail();
+
   container.innerHTML = `
-    <div class="section-title mt-0">Apariencia</div>
+    <div class="section-title mt-0">Cuenta</div>
+    <div class="card">
+      <p class="text-muted" style="font-size:13px; margin-bottom:14px">${email ? escapeHtml(email) : 'Sesión activa'}</p>
+      <button class="btn btn-danger" id="btn-logout" type="button">Cerrar sesión</button>
+    </div>
+
+    <div class="section-title">Apariencia</div>
     <div class="card">
       <div class="field mt-0" style="margin-bottom:0">
         <label>Tema</label>
@@ -32,13 +59,11 @@ export function renderSettings() {
 
     <div class="section-title">Backup</div>
     <div class="card">
-      <p class="text-muted" style="font-size:13px; margin-bottom:14px">Tus datos viven solo en este navegador. Exportá un backup para no perderlos si cambiás de dispositivo o borrás el sitio.</p>
-      <div class="btn-block-row">
-        <button class="btn btn-secondary" id="btn-export" type="button">Exportar JSON</button>
-        <button class="btn btn-secondary" id="btn-import" type="button">Importar JSON</button>
-      </div>
-      <input type="file" id="import-file" accept="application/json" hidden>
+      <p class="text-muted" style="font-size:13px; margin-bottom:14px">Tus datos viven en la nube. Igual podés descargar una copia en JSON como respaldo manual.</p>
+      <button class="btn btn-secondary" id="btn-export" type="button">Exportar JSON</button>
     </div>
+
+    ${legacyImportSection()}
   `;
 
   document.getElementById('exchange-rate').addEventListener('change', (e) => {
@@ -57,27 +82,37 @@ export function renderSettings() {
     });
   });
 
+  document.getElementById('btn-logout').addEventListener('click', async () => {
+    if (!confirm('¿Cerrar sesión?')) return;
+    try {
+      await signOut();
+      document.getElementById('settings-modal').hidden = true;
+    } catch (err) {
+      showToast('No se pudo cerrar sesión. Intentá de nuevo.', 'error');
+    }
+  });
+
   document.getElementById('btn-export').addEventListener('click', () => {
     if (exportData(getData())) showToast('Backup descargado.');
   });
 
-  const fileInput = document.getElementById('import-file');
-  document.getElementById('btn-import').addEventListener('click', () => fileInput.click());
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = parseImportFile(text);
-      if (!parsed) return;
-      if (!confirm('Esto reemplaza tus datos actuales con los del backup. ¿Continuar?')) return;
-      replaceData(parsed);
-      applyTheme(parsed.settings.theme);
-      showToast('Datos importados correctamente.');
-      renderSettings();
-    } catch (err) {
-      showToast('No se pudo importar el archivo.', 'error');
-    }
-    fileInput.value = '';
-  });
+  const importBtn = document.getElementById('btn-import-legacy');
+  if (importBtn) {
+    importBtn.addEventListener('click', async () => {
+      if (!confirm('Esto copia tus datos guardados en este dispositivo a tu cuenta. ¿Continuar?')) return;
+      const legacy = loadLegacyData();
+      if (!legacy) { showToast('No se encontraron datos para importar.', 'error'); return; }
+      importBtn.disabled = true;
+      importBtn.textContent = 'Importando…';
+      try {
+        await importLegacyData(legacy);
+        showToast('Datos importados correctamente.');
+        renderSettings();
+      } catch (err) {
+        showToast('No se pudo completar la importación. Intentá de nuevo.', 'error');
+        importBtn.disabled = false;
+        importBtn.textContent = 'Importar mis datos anteriores';
+      }
+    });
+  }
 }

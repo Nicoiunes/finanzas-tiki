@@ -1,8 +1,9 @@
 import { getData, deleteMovement, currentMonthKey } from '../state.js';
-import { formatMoney, formatDateShort } from '../format.js';
+import { formatMoney, formatDateShort, formatMonthLabel } from '../format.js';
 import { TYPES } from '../categories.js';
 import { openConfirmModal } from './confirm-card.js';
 import { showToast } from './toast.js';
+import { exportMonthlyPDF } from '../pdf-export.js';
 
 const container = document.getElementById('history-content');
 let filterMonth = 'all';
@@ -21,6 +22,8 @@ export function renderHistory() {
     .filter((m) => filterType === 'all' || m.type === filterType)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 
+  const exportMonth = filterMonth === 'all' ? currentMonthKey() : filterMonth;
+
   container.innerHTML = `
     <div class="section-title mt-0">Historial</div>
     <div class="filter-row">
@@ -32,6 +35,11 @@ export function renderHistory() {
         <option value="all">Todas las categorías</option>
         ${Object.entries(TYPES).map(([key, meta]) => `<option value="${key}" ${key === filterType ? 'selected' : ''}>${meta.label}</option>`).join('')}
       </select>
+    </div>
+
+    <div class="card" style="margin-top:0">
+      <p class="text-muted" style="font-size:12.5px; margin-bottom:10px">Descargá un PDF con el resumen de ${formatMonthLabel(exportMonth)}.</p>
+      <button class="btn btn-secondary" id="btn-export-pdf" type="button">Exportar PDF</button>
     </div>
 
     ${filtered.length === 0 ? `
@@ -66,6 +74,19 @@ export function renderHistory() {
       </div>
     `}
   `;
+
+  document.getElementById('btn-export-pdf').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-export-pdf');
+    btn.disabled = true;
+    btn.textContent = 'Generando…';
+    try {
+      await exportMonthlyPDF(exportMonth);
+    } catch (err) {
+      showToast('No se pudo generar el PDF.', 'error');
+    }
+    btn.disabled = false;
+    btn.textContent = 'Exportar PDF';
+  });
 
   document.getElementById('filter-month').addEventListener('change', (e) => {
     filterMonth = e.target.value;

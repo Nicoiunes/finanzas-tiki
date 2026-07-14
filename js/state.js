@@ -1,6 +1,15 @@
-import { loadData, saveData } from './storage.js';
+import { supabase } from './supabase-client.js';
+import { showToast } from './ui/toast.js';
 
-let data = loadData();
+const DEFAULT_SETTINGS = { investPercent: 27, exchangeRate: 1000, theme: 'system' };
+
+let data = {
+  settings: { ...DEFAULT_SETTINGS },
+  incomes: [],
+  goals: [],
+  movements: [],
+  portfolio: []
+};
 const listeners = new Set();
 
 function notify() {
@@ -18,44 +27,133 @@ export function getData() {
 
 export function replaceData(newData) {
   data = newData;
-  saveData(data);
-  notify();
-}
-
-function commit() {
-  saveData(data);
   notify();
 }
 
 function uid() {
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return crypto.randomUUID();
 }
 
 export function currentMonthKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/* ---------- Row <-> app shape mapping ---------- */
+function rowToSettings(r) {
+  return { investPercent: r.invest_percent, exchangeRate: Number(r.exchange_rate), theme: r.theme };
+}
+function rowToIncome(r) {
+  return { id: r.id, month: r.month, salary: Number(r.salary), bonus: Number(r.bonus), createdAt: new Date(r.created_at).getTime() };
+}
+function rowToGoal(r) {
+  return {
+    id: r.id, name: r.name, amount: Number(r.amount), currency: r.currency, deadline: r.deadline,
+    status: r.status, createdAt: new Date(r.created_at).getTime(),
+    completedAt: r.completed_at ? new Date(r.completed_at).getTime() : null
+  };
+}
+function rowToMovement(r) {
+  return {
+    id: r.id, date: r.date, amount: Number(r.amount), type: r.type, subcategory: r.subcategory,
+    description: r.description || '', goalId: r.goal_id,
+    positionId: r.position_id, quantity: r.quantity !== null ? Number(r.quantity) : null,
+    side: r.side, unitPrice: r.unit_price !== null ? Number(r.unit_price) : null,
+    createdAt: new Date(r.created_at).getTime()
+  };
+}
+function rowToPosition(r) {
+  return {
+    id: r.id, assetName: r.asset_name, ticker: r.ticker, currency: r.currency,
+    quantity: Number(r.quantity), avgPrice: Number(r.avg_price),
+    currentPrice: r.current_price !== null ? Number(r.current_price) : null,
+    lastPriceUpdatedAt: r.last_price_updated_at ? new Date(r.last_price_updated_at).getTime() : null,
+    createdAt: new Date(r.created_at).getTime()
+  };
+}
+
+/* ---------- Boot: cargar todo desde Supabase tras login ---------- */
+export async function initState() {
+  const [incomesRes, goalsRes, movementsRes, portfolioRes, settingsRes] = await Promise.all([
+    supabase.from('incomes').select('*'),
+    supabase.from('goals').select('*'),
+    supabase.from('movements').select('*'),
+    supabase.from('portfolio_positions').select('*'),
+    supabase.from('user_settings').select('*').maybeSingle()
+  ]);
+
+  if (incomesRes.error || goalsRes.error || movementsRes.error || portfolioRes.error || settingsRes.error) {
+    showToast('No se pudieron cargar tus datos. Revisá tu conexión e intentá de nuevo.', 'error');
+  }
+
+  data = {
+    settings: settingsRes.data ? rowToSettings(settingsRes.data) : { ...DEFAULT_SETTINGS },
+    incomes: (incomesRes.data || []).map(rowToIncome),
+    goals: (goalsRes.data || []).map(rowToGoal),
+    movements: (movementsRes.data || []).map(rowToMovement),
+    portfolio: (portfolioRes.data || []).map(rowToPosition)
+  };
+  notify();
+}
+
 /* ---------- Settings ---------- */
-export function updateSettings(partial) {
+export async function updateSettings(partial) {
+  const prev = { ...data.settings };
   data.settings = { ...data.settings, ...partial };
-  commit();
+  notify();
+
+  const { error } = await supabase.from('user_settings').upsert({
+    invest_percent: data.settings.investPercent,
+    exchange_rate: data.settings.exchangeRate,
+    theme: data.settings.theme
+  });
+  if (error) {
+    data.settings = prev;
+    notify();
+    showToast('No se pudo guardar el ajuste.', 'error');
+  }
 }
 
 /* ---------- Incomes ---------- */
-export function addIncome({ month, salary, bonus }) {
+export async function addIncome({ month, salary, bonus }) {
   const existing = data.incomes.find((i) => i.month === month);
+
   if (existing) {
+    const prev = { salary: existing.salary, bonus: existing.bonus };
     existing.salary = salary;
     existing.bonus = bonus;
-  } else {
-    data.incomes.push({ id: uid(), month, salary, bonus, createdAt: Date.now() });
+    notify();
+    const { error } = await supabase.from('incomes').update({ salary, bonus }).eq('id', existing.id);
+    if (error) {
+      Object.assign(existing, prev);
+      notify();
+      showToast('No se pudo actualizar el ingreso.', 'error');
+    }
+    return existing;
   }
-  commit();
+
+  const id = uid();
+  const income = { id, month, salary, bonus, createdAt: Date.now() };
+  data.incomes.push(income);
+  notify();
+  const { error } = await supabase.from('incomes').insert({ id, month, salary, bonus });
+  if (error) {
+    data.incomes = data.incomes.filter((i) => i.id !== id);
+    notify();
+    showToast('No se pudo guardar el ingreso.', 'error');
+  }
+  return income;
 }
 
-export function deleteIncome(id) {
+export async function deleteIncome(id) {
+  const removed = data.incomes.find((i) => i.id === id);
   data.incomes = data.incomes.filter((i) => i.id !== id);
-  commit();
+  notify();
+  const { error } = await supabase.from('incomes').delete().eq('id', id);
+  if (error && removed) {
+    data.incomes.push(removed);
+    notify();
+    showToast('No se pudo borrar el ingreso.', 'error');
+  }
 }
 
 export function getIncomeForMonth(month) {
@@ -77,48 +175,88 @@ export function pastGoals() {
     .sort((a, b) => (b.completedAt || b.createdAt) - (a.completedAt || a.createdAt));
 }
 
-export function createGoal({ name, amount, currency, deadline }) {
-  const existingActive = activeGoal();
-  if (existingActive) {
-    existingActive.status = 'archived';
-    existingActive.completedAt = Date.now();
+export async function createGoal({ name, amount, currency, deadline }) {
+  const prevActive = activeGoal();
+  const archivedSnapshot = prevActive ? { status: prevActive.status, completedAt: prevActive.completedAt } : null;
+  const newId = uid();
+  const goal = { id: newId, name, amount, currency, deadline, status: 'active', createdAt: Date.now(), completedAt: null };
+
+  if (prevActive) {
+    prevActive.status = 'archived';
+    prevActive.completedAt = Date.now();
   }
-  const goal = {
-    id: uid(),
-    name,
-    amount,
-    currency,
-    deadline,
-    status: 'active',
-    createdAt: Date.now(),
-    completedAt: null
-  };
   data.goals.push(goal);
-  commit();
+  notify();
+
+  try {
+    if (prevActive) {
+      const { error } = await supabase.from('goals')
+        .update({ status: 'archived', completed_at: new Date(prevActive.completedAt).toISOString() })
+        .eq('id', prevActive.id);
+      if (error) throw error;
+    }
+    const { error } = await supabase.from('goals').insert({ id: newId, name, amount, currency, deadline, status: 'active' });
+    if (error) throw error;
+  } catch (err) {
+    if (prevActive && archivedSnapshot) Object.assign(prevActive, archivedSnapshot);
+    data.goals = data.goals.filter((g) => g.id !== newId);
+    notify();
+    showToast('No se pudo crear el objetivo.', 'error');
+  }
   return goal;
 }
 
-export function updateGoal(id, partial) {
+export async function updateGoal(id, partial) {
   const goal = data.goals.find((g) => g.id === id);
   if (!goal) return;
+  const prev = { ...goal };
   Object.assign(goal, partial);
-  commit();
+  notify();
+
+  const { error } = await supabase.from('goals').update({
+    name: goal.name, amount: goal.amount, currency: goal.currency, deadline: goal.deadline
+  }).eq('id', id);
+  if (error) {
+    Object.assign(goal, prev);
+    notify();
+    showToast('No se pudo actualizar el objetivo.', 'error');
+  }
 }
 
-export function completeGoal(id) {
+export async function completeGoal(id) {
   const goal = data.goals.find((g) => g.id === id);
   if (!goal) return;
+  const prev = { status: goal.status, completedAt: goal.completedAt };
   goal.status = 'completed';
   goal.completedAt = Date.now();
-  commit();
+  notify();
+
+  const { error } = await supabase.from('goals')
+    .update({ status: 'completed', completed_at: new Date(goal.completedAt).toISOString() })
+    .eq('id', id);
+  if (error) {
+    Object.assign(goal, prev);
+    notify();
+    showToast('No se pudo marcar el objetivo como cumplido.', 'error');
+  }
 }
 
-export function archiveGoal(id) {
+export async function archiveGoal(id) {
   const goal = data.goals.find((g) => g.id === id);
   if (!goal) return;
+  const prev = { status: goal.status, completedAt: goal.completedAt };
   goal.status = 'archived';
   goal.completedAt = Date.now();
-  commit();
+  notify();
+
+  const { error } = await supabase.from('goals')
+    .update({ status: 'archived', completed_at: new Date(goal.completedAt).toISOString() })
+    .eq('id', id);
+  if (error) {
+    Object.assign(goal, prev);
+    notify();
+    showToast('No se pudo archivar el objetivo.', 'error');
+  }
 }
 
 export function goalAmountInARS(goal) {
@@ -149,30 +287,57 @@ export function goalProgress(goal) {
 }
 
 /* ---------- Movements ---------- */
-export function addMovement({ date, amount, type, subcategory, description, goalId }) {
-  data.movements.push({
-    id: uid(),
-    date,
-    amount,
-    type,
-    subcategory,
+export async function addMovement({ date, amount, type, subcategory, description, goalId }) {
+  const id = uid();
+  const movement = {
+    id, date, amount, type, subcategory,
     description: description || '',
     goalId: type === 'save' ? (goalId || (activeGoal() && activeGoal().id) || null) : null,
+    positionId: null, quantity: null, side: null, unitPrice: null,
     createdAt: Date.now()
+  };
+  data.movements.push(movement);
+  notify();
+
+  const { error } = await supabase.from('movements').insert({
+    id, date, amount, type, subcategory, description: movement.description, goal_id: movement.goalId
   });
-  commit();
+  if (error) {
+    data.movements = data.movements.filter((m) => m.id !== id);
+    notify();
+    showToast('No se pudo guardar el movimiento.', 'error');
+  }
+  return movement;
 }
 
-export function updateMovement(id, partial) {
+export async function updateMovement(id, partial) {
   const mv = data.movements.find((m) => m.id === id);
   if (!mv) return;
+  const prev = { ...mv };
   Object.assign(mv, partial);
-  commit();
+  notify();
+
+  const { error } = await supabase.from('movements').update({
+    date: mv.date, amount: mv.amount, type: mv.type, subcategory: mv.subcategory,
+    description: mv.description, goal_id: mv.goalId
+  }).eq('id', id);
+  if (error) {
+    Object.assign(mv, prev);
+    notify();
+    showToast('No se pudo actualizar el movimiento.', 'error');
+  }
 }
 
-export function deleteMovement(id) {
+export async function deleteMovement(id) {
+  const removed = data.movements.find((m) => m.id === id);
   data.movements = data.movements.filter((m) => m.id !== id);
-  commit();
+  notify();
+  const { error } = await supabase.from('movements').delete().eq('id', id);
+  if (error && removed) {
+    data.movements.push(removed);
+    notify();
+    showToast('No se pudo borrar el movimiento.', 'error');
+  }
 }
 
 export function movementsForMonth(month) {
@@ -184,7 +349,11 @@ export function monthSummary(month) {
   const mvs = movementsForMonth(month);
   const income = getIncomeForMonth(month);
   const totals = { life: 0, invest: 0, save: 0 };
-  mvs.forEach((m) => { totals[m.type] += m.amount; });
+  mvs.forEach((m) => {
+    // una venta de portafolio es un ingreso de caja, no "invertido este mes"
+    if (m.side === 'sell') return;
+    totals[m.type] += m.amount;
+  });
   const incomeTotal = income ? income.salary + income.bonus : 0;
   return {
     income: incomeTotal,
@@ -263,4 +432,90 @@ export function goalTimeline(goal) {
     pace.push((targetARS / totalMonths) * idx);
   });
   return { months, actual, pace, targetARS };
+}
+
+/* ---------- Portfolio ---------- */
+export function portfolioPositions() {
+  return [...data.portfolio].sort((a, b) => a.ticker.localeCompare(b.ticker));
+}
+
+export function positionMarketValueARS(position) {
+  const price = position.currentPrice ?? position.avgPrice;
+  const value = position.quantity * price;
+  return position.currency === 'USD' ? value * data.settings.exchangeRate : value;
+}
+
+export function positionCostBasisARS(position) {
+  const cost = position.quantity * position.avgPrice;
+  return position.currency === 'USD' ? cost * data.settings.exchangeRate : cost;
+}
+
+export function portfolioSummary() {
+  const positions = data.portfolio.filter((p) => p.quantity > 0);
+  const marketValue = positions.reduce((sum, p) => sum + positionMarketValueARS(p), 0);
+  const costBasis = positions.reduce((sum, p) => sum + positionCostBasisARS(p), 0);
+  const gain = marketValue - costBasis;
+  const gainPct = costBasis > 0 ? (gain / costBasis) * 100 : 0;
+  return { positions, marketValue, costBasis, gain, gainPct };
+}
+
+export async function getOrCreatePosition({ assetName, ticker, currency }) {
+  const normalizedTicker = ticker.trim().toUpperCase();
+  const existing = data.portfolio.find((p) => p.ticker === normalizedTicker);
+  if (existing) return existing;
+
+  const { data: row, error } = await supabase
+    .from('portfolio_positions')
+    .upsert(
+      { asset_name: assetName, ticker: normalizedTicker, currency, quantity: 0, avg_price: 0 },
+      { onConflict: 'user_id,ticker' }
+    )
+    .select()
+    .single();
+  if (error) throw error;
+
+  const position = rowToPosition(row);
+  data.portfolio.push(position);
+  notify();
+  return position;
+}
+
+export async function updatePositionPrice(id, currentPrice) {
+  const position = data.portfolio.find((p) => p.id === id);
+  if (!position) return;
+  const prevPrice = position.currentPrice;
+  const prevUpdatedAt = position.lastPriceUpdatedAt;
+  position.currentPrice = currentPrice;
+  position.lastPriceUpdatedAt = Date.now();
+  notify();
+
+  const { error } = await supabase.from('portfolio_positions')
+    .update({ current_price: currentPrice, last_price_updated_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) {
+    position.currentPrice = prevPrice;
+    position.lastPriceUpdatedAt = prevUpdatedAt;
+    notify();
+    showToast('No se pudo actualizar el precio.', 'error');
+  }
+}
+
+export async function recordPortfolioTrade({ positionId, side, quantity, unitPrice, date, description }) {
+  const { error } = await supabase.rpc('record_portfolio_trade', {
+    p_position_id: positionId,
+    p_side: side,
+    p_quantity: quantity,
+    p_unit_price: unitPrice,
+    p_date: date,
+    p_description: description || ''
+  });
+  if (error) throw error;
+
+  const [movementsRes, portfolioRes] = await Promise.all([
+    supabase.from('movements').select('*'),
+    supabase.from('portfolio_positions').select('*')
+  ]);
+  data.movements = (movementsRes.data || []).map(rowToMovement);
+  data.portfolio = (portfolioRes.data || []).map(rowToPosition);
+  notify();
 }

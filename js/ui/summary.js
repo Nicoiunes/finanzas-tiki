@@ -1,23 +1,66 @@
 import {
   getData, currentMonthKey, monthSummary, plannedRepartition,
-  activeGoal, pastGoals, goalProgress, updateSettings
+  activeGoal, pastGoals, goalProgress, updateSettings,
+  lifeExpenseBreakdown, goalTimeline, portfolioSummary
 } from '../state.js';
-import { formatMoney, formatMonthLabel } from '../format.js';
+import { formatMoney, formatMonthLabel, escapeHtml } from '../format.js';
+import { CHART_PALETTE } from '../categories.js';
 import { openGoalModal } from './goal-form.js';
+import { renderLifeBreakdownChart, renderGoalTimelineChart } from '../charts.js';
+import { getInsights } from '../insights.js';
 
-const container = document.getElementById('home-content');
+const container = document.getElementById('summary-content');
 let sliderLiveValue = null;
 
-export function renderHome() {
+const LAST_SEEN_MONTH_KEY = 'finanzas-tiki-last-seen-month';
+let monthCloseFor = null;
+let monthCloseChecked = false;
+let monthCloseDismissed = false;
+
+function checkMonthClose(month) {
+  if (monthCloseChecked) return;
+  monthCloseChecked = true;
+  let lastSeen = null;
+  try { lastSeen = localStorage.getItem(LAST_SEEN_MONTH_KEY); } catch (err) { /* no crítico */ }
+  if (lastSeen && lastSeen !== month) monthCloseFor = lastSeen;
+  try { localStorage.setItem(LAST_SEEN_MONTH_KEY, month); } catch (err) { /* no crítico */ }
+}
+
+export function renderSummary() {
   const month = currentMonthKey();
+  checkMonthClose(month);
   const summary = monthSummary(month);
   const plan = plannedRepartition(month);
   const goal = activeGoal();
   const progress = goal ? goalProgress(goal) : null;
   const past = pastGoals();
   const investPercent = sliderLiveValue ?? getData().settings.investPercent;
+  const breakdown = lifeExpenseBreakdown(month);
+  const timeline = goal ? goalTimeline(goal) : null;
+  const portfolio = portfolioSummary();
+  const insights = getInsights();
+
+  const closeSummary = monthCloseFor ? monthSummary(monthCloseFor) : null;
+  const closePlan = monthCloseFor ? plannedRepartition(monthCloseFor) : null;
+  const showCloseBanner = !monthCloseDismissed && closeSummary && closeSummary.hasIncome;
 
   container.innerHTML = `
+    ${showCloseBanner ? `
+      <div class="card" id="month-close-banner">
+        <div class="card-title" style="display:flex; justify-content:space-between; align-items:center">
+          <span>Cierre de ${formatMonthLabel(monthCloseFor)}</span>
+          <button class="icon-btn" id="btn-dismiss-month-close" aria-label="Cerrar" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <div class="chart-legend-list">
+          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-life)"></span><span class="name">Gastos de vida</span><span class="pct">${formatMoney(closeSummary.life)} <span class="text-faint">/ ${formatMoney(closePlan.lifeAmount)} plan.</span></span></div>
+          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-invest)"></span><span class="name">Inversión</span><span class="pct">${formatMoney(closeSummary.invest)} <span class="text-faint">/ ${formatMoney(closePlan.investAmount)} plan.</span></span></div>
+          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-save)"></span><span class="name">Ahorro</span><span class="pct">${formatMoney(closeSummary.save)} <span class="text-faint">/ ${formatMoney(closePlan.saveAmount)} plan.</span></span></div>
+        </div>
+      </div>
+    ` : ''}
+
     <div class="section-title mt-0">Este mes · ${formatMonthLabel(month)}</div>
     ${summary.hasIncome ? `
       <div class="card">
@@ -32,8 +75,8 @@ export function renderHome() {
             <div class="value amount">${formatMoney(summary.life)}</div>
           </div>
           <div class="summary-stat cat-invest">
-            <div class="label">Invertido</div>
-            <div class="value amount">${formatMoney(summary.invest)}</div>
+            <div class="label">Portafolio</div>
+            <div class="value amount">${formatMoney(portfolio.marketValue)}</div>
           </div>
           <div class="summary-stat cat-save">
             <div class="label">Ahorrado</div>
@@ -50,6 +93,20 @@ export function renderHome() {
         </div>
       </div>
     `}
+
+    <div class="section-title">Insights</div>
+    <div class="card">
+      ${insights.length === 0 ? `
+        <div class="empty-state" style="padding:20px">
+          <div class="icon">💡</div>
+          <p>Los insights van a aparecer acá a medida que cargues más meses.</p>
+        </div>
+      ` : `
+        <div class="chart-legend-list">
+          ${insights.map((text) => `<div style="font-size:13.5px; line-height:1.5">💡&nbsp; ${escapeHtml(text)}</div>`).join('')}
+        </div>
+      `}
+    </div>
 
     <div class="section-title">Reparto planificado</div>
     <div class="card">
@@ -113,6 +170,40 @@ export function renderHome() {
       </div>
     `}
 
+    <div class="section-title">Gastos de vida por categoría · ${formatMonthLabel(month)}</div>
+    <div class="card">
+      ${breakdown.length === 0 ? `
+        <div class="empty-state">
+          <div class="icon">🍩</div>
+          <p>Todavía no registraste gastos de vida este mes.</p>
+        </div>
+      ` : `
+        <div class="chart-wrap"><canvas id="donut-canvas"></canvas></div>
+        <div class="chart-legend-list">
+          ${breakdown.map((item, idx) => `
+            <div class="chart-legend-row">
+              <span class="dot" style="background:${CHART_PALETTE[idx % CHART_PALETTE.length]}"></span>
+              <span class="name">${item.subcategory}</span>
+              <span class="pct">${item.pct.toFixed(0)}%</span>
+            </div>
+          `).join('')}
+        </div>
+      `}
+    </div>
+
+    <div class="section-title">Evolución del objetivo</div>
+    <div class="card">
+      ${!goal ? `
+        <div class="empty-state">
+          <div class="icon">🎯</div>
+          <p>No tenés un objetivo activo. Creá uno para ver tu progreso acá.</p>
+        </div>
+      ` : `
+        <div class="chart-wrap"><canvas id="goal-canvas"></canvas></div>
+        <div class="field-hint" style="margin-top:10px">Línea punteada: ritmo necesario para llegar a tiempo. Barras: lo que ahorraste realmente cada mes.</div>
+      `}
+    </div>
+
     ${past.length > 0 ? `
       <details class="card">
         <summary class="card-title" style="cursor:pointer">Objetivos anteriores (${past.length})</summary>
@@ -127,6 +218,17 @@ export function renderHome() {
       </details>
     ` : ''}
   `;
+
+  renderLifeBreakdownChart(document.getElementById('donut-canvas'), breakdown);
+  renderGoalTimelineChart(document.getElementById('goal-canvas'), timeline);
+
+  const dismissCloseBtn = document.getElementById('btn-dismiss-month-close');
+  if (dismissCloseBtn) {
+    dismissCloseBtn.addEventListener('click', () => {
+      monthCloseDismissed = true;
+      renderSummary();
+    });
+  }
 
   const slider = document.getElementById('invest-slider');
   if (slider) {
