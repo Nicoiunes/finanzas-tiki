@@ -7,15 +7,13 @@ import { renderAuthScreen } from './ui/auth-screen.js';
 import { renderSummary } from './ui/summary.js';
 import { renderIncome } from './ui/income.js';
 import { renderRegister } from './ui/register.js';
-import { renderPortfolio } from './ui/portfolio.js';
 import { renderHistory } from './ui/history.js';
 import { renderSettings } from './ui/settings.js';
 
-const TABS = ['register', 'summary', 'portfolio', 'income', 'history'];
+const TABS = ['register', 'summary', 'income', 'history'];
 const renderers = {
   register: renderRegister,
   summary: renderSummary,
-  portfolio: renderPortfolio,
   income: renderIncome,
   history: renderHistory
 };

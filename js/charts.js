@@ -3,7 +3,6 @@ import { CHART_PALETTE } from './categories.js';
 
 let donutChart = null;
 let goalChart = null;
-let portfolioChart = null;
 
 function isDark() {
   const explicit = document.documentElement.getAttribute('data-theme');
@@ -78,31 +77,6 @@ export function renderGoalTimelineChart(canvasEl, timeline) {
       scales: {
         x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
         y: { ticks: { color: textColor, font: { size: 11 }, callback: (v) => formatMoney(v) }, grid: { color: gridColor } }
-      }
-    }
-  });
-}
-
-export function renderPortfolioCompositionChart(canvasEl, items) {
-  if (portfolioChart) { portfolioChart.destroy(); portfolioChart = null; }
-  if (!canvasEl || items.length === 0) return;
-  portfolioChart = new Chart(canvasEl, {
-    type: 'doughnut',
-    data: {
-      labels: items.map((it) => it.label),
-      datasets: [{
-        data: items.map((it) => it.value),
-        backgroundColor: items.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]),
-        borderWidth: 0
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '68%',
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: (item) => `${item.label}: ${formatMoney(item.raw)}` } }
       }
     }
   });

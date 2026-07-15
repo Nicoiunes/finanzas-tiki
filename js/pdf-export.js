@@ -1,7 +1,7 @@
 import { jsPDF } from 'https://esm.sh/jspdf@2.5.2';
 import {
   getIncomeForMonth, monthSummary, lifeExpenseBreakdown, activeGoal, goalProgress,
-  movementsForMonth, portfolioSummary
+  movementsForMonth
 } from './state.js';
 import { formatMoney, formatMonthLabel, formatDateShort } from './format.js';
 
@@ -67,14 +67,13 @@ export function exportMonthlyPDF(month) {
   const breakdown = lifeExpenseBreakdown(month);
   const goal = activeGoal();
   const progress = goal ? goalProgress(goal) : null;
-  const portfolio = portfolioSummary();
   const movements = movementsForMonth(month).sort((a, b) => a.date.localeCompare(b.date));
 
   sectionTitle('Resumen del mes');
   row('Ingreso', income ? formatMoney(income.salary + income.bonus) : 'Sin cargar');
   row('Gastos de vida', formatMoney(summary.life), { valueColor: COLORS.life });
+  row('Invertido', formatMoney(summary.invest), { valueColor: COLORS.invest });
   row('Ahorrado', formatMoney(summary.save), { valueColor: COLORS.save });
-  row('Portafolio (valor actual)', formatMoney(portfolio.marketValue), { valueColor: COLORS.invest });
   y += 4;
 
   if (breakdown.length > 0) {

@@ -1,13 +1,14 @@
 import {
   getData, currentMonthKey, monthSummary, plannedRepartition,
-  activeGoal, pastGoals, goalProgress, updateSettings,
-  lifeExpenseBreakdown, goalTimeline, portfolioSummary
+  activeGoal, pastGoals, goalProgress, updateSettings, addMovement,
+  lifeExpenseBreakdown, goalTimeline, daysSinceLastMovement, weekSummary
 } from '../state.js';
-import { formatMoney, formatMonthLabel, escapeHtml } from '../format.js';
+import { formatMoney, formatMonthLabel, escapeHtml, todayISO } from '../format.js';
 import { CHART_PALETTE } from '../categories.js';
 import { openGoalModal } from './goal-form.js';
 import { renderLifeBreakdownChart, renderGoalTimelineChart } from '../charts.js';
 import { getInsights } from '../insights.js';
+import { showToast } from './toast.js';
 
 const container = document.getElementById('summary-content');
 let sliderLiveValue = null;
@@ -16,6 +17,8 @@ const LAST_SEEN_MONTH_KEY = 'finanzas-tiki-last-seen-month';
 let monthCloseFor = null;
 let monthCloseChecked = false;
 let monthCloseDismissed = false;
+let surplusHandled = false;
+let inactivityDismissed = false;
 
 function checkMonthClose(month) {
   if (monthCloseChecked) return;
@@ -37,14 +40,30 @@ export function renderSummary() {
   const investPercent = sliderLiveValue ?? getData().settings.investPercent;
   const breakdown = lifeExpenseBreakdown(month);
   const timeline = goal ? goalTimeline(goal) : null;
-  const portfolio = portfolioSummary();
   const insights = getInsights();
+  const week = weekSummary();
+  const inactivityDays = daysSinceLastMovement();
 
   const closeSummary = monthCloseFor ? monthSummary(monthCloseFor) : null;
   const closePlan = monthCloseFor ? plannedRepartition(monthCloseFor) : null;
   const showCloseBanner = !monthCloseDismissed && closeSummary && closeSummary.hasIncome;
+  const surplus = showCloseBanner ? Math.max(0, closePlan.lifeAmount - closeSummary.life) : 0;
+
+  const showInactivityBanner = !inactivityDismissed && inactivityDays !== null && inactivityDays >= 4;
 
   container.innerHTML = `
+    ${showInactivityBanner ? `
+      <div class="card" id="inactivity-banner">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px">
+          <p style="font-size:13.5px; margin:0">⏰ Hace ${inactivityDays} días que no cargás nada — ¿te olvidaste de anotar algo?</p>
+          <button class="icon-btn" id="btn-dismiss-inactivity" aria-label="Cerrar" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+        <button class="btn btn-secondary" id="btn-goto-register" type="button" style="margin-top:12px">Registrar ahora</button>
+      </div>
+    ` : ''}
+
     ${showCloseBanner ? `
       <div class="card" id="month-close-banner">
         <div class="card-title" style="display:flex; justify-content:space-between; align-items:center">
@@ -58,6 +77,20 @@ export function renderSummary() {
           <div class="chart-legend-row"><span class="dot" style="background:var(--cat-invest)"></span><span class="name">Inversión</span><span class="pct">${formatMoney(closeSummary.invest)} <span class="text-faint">/ ${formatMoney(closePlan.investAmount)} plan.</span></span></div>
           <div class="chart-legend-row"><span class="dot" style="background:var(--cat-save)"></span><span class="name">Ahorro</span><span class="pct">${formatMoney(closeSummary.save)} <span class="text-faint">/ ${formatMoney(closePlan.saveAmount)} plan.</span></span></div>
         </div>
+        ${surplus > 0 ? `
+          <div class="divider-label">Sobrante de gastos de vida</div>
+          <p style="font-size:13.5px; margin:0 0 12px">
+            Te sobraron ${formatMoney(surplus)} de lo planificado para gastos de vida. ¿Qué querés hacer con eso?
+          </p>
+          ${surplusHandled ? `
+            <p class="text-muted" style="font-size:13px; margin:0">✓ Ya lo moviste.</p>
+          ` : `
+            <div class="btn-block-row">
+              <button class="btn btn-secondary" id="btn-surplus-invest" type="button">Mover a Inversión</button>
+              ${goal ? `<button class="btn btn-secondary" id="btn-surplus-goal" type="button">Mover al objetivo</button>` : ''}
+            </div>
+          `}
+        ` : ''}
       </div>
     ` : ''}
 
@@ -75,8 +108,8 @@ export function renderSummary() {
             <div class="value amount">${formatMoney(summary.life)}</div>
           </div>
           <div class="summary-stat cat-invest">
-            <div class="label">Portafolio</div>
-            <div class="value amount">${formatMoney(portfolio.marketValue)}</div>
+            <div class="label">Invertido</div>
+            <div class="value amount">${formatMoney(summary.invest)}</div>
           </div>
           <div class="summary-stat cat-save">
             <div class="label">Ahorrado</div>
@@ -93,6 +126,28 @@ export function renderSummary() {
         </div>
       </div>
     `}
+
+    <div class="section-title">Esta semana</div>
+    <div class="card">
+      ${week.hasMovements ? `
+        <div class="summary-grid" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="summary-stat cat-life">
+            <div class="label">Vida</div>
+            <div class="value amount">${formatMoney(week.life)}</div>
+          </div>
+          <div class="summary-stat cat-invest">
+            <div class="label">Inversión</div>
+            <div class="value amount">${formatMoney(week.invest)}</div>
+          </div>
+          <div class="summary-stat cat-save">
+            <div class="label">Ahorro</div>
+            <div class="value amount">${formatMoney(week.save)}</div>
+          </div>
+        </div>
+      ` : `
+        <p class="text-muted" style="font-size:13.5px; margin:0">Todavía no cargaste movimientos esta semana.</p>
+      `}
+    </div>
 
     <div class="section-title">Insights</div>
     <div class="card">
@@ -222,10 +277,53 @@ export function renderSummary() {
   renderLifeBreakdownChart(document.getElementById('donut-canvas'), breakdown);
   renderGoalTimelineChart(document.getElementById('goal-canvas'), timeline);
 
+  const dismissInactivityBtn = document.getElementById('btn-dismiss-inactivity');
+  if (dismissInactivityBtn) {
+    dismissInactivityBtn.addEventListener('click', () => {
+      inactivityDismissed = true;
+      renderSummary();
+    });
+  }
+
+  const gotoRegisterBtn = document.getElementById('btn-goto-register');
+  if (gotoRegisterBtn) {
+    gotoRegisterBtn.addEventListener('click', () => {
+      document.querySelector('[data-tab-target="register"]').click();
+    });
+  }
+
   const dismissCloseBtn = document.getElementById('btn-dismiss-month-close');
   if (dismissCloseBtn) {
     dismissCloseBtn.addEventListener('click', () => {
       monthCloseDismissed = true;
+      renderSummary();
+    });
+  }
+
+  const surplusInvestBtn = document.getElementById('btn-surplus-invest');
+  if (surplusInvestBtn) {
+    surplusInvestBtn.addEventListener('click', async () => {
+      surplusInvestBtn.disabled = true;
+      await addMovement({
+        date: todayISO(), amount: surplus, type: 'invest', subcategory: 'Otros',
+        description: `Sobrante de gastos de vida de ${formatMonthLabel(monthCloseFor)}`
+      });
+      surplusHandled = true;
+      showToast('Sobrante movido a Inversión.');
+      renderSummary();
+    });
+  }
+
+  const surplusGoalBtn = document.getElementById('btn-surplus-goal');
+  if (surplusGoalBtn) {
+    surplusGoalBtn.addEventListener('click', async () => {
+      surplusGoalBtn.disabled = true;
+      await addMovement({
+        date: todayISO(), amount: surplus, type: 'save', subcategory: 'Aporte a Objetivo',
+        description: `Sobrante de gastos de vida de ${formatMonthLabel(monthCloseFor)}`, goalId: goal.id
+      });
+      surplusHandled = true;
+      showToast('Sobrante movido al objetivo.');
       renderSummary();
     });
   }

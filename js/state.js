@@ -7,8 +7,7 @@ let data = {
   settings: { ...DEFAULT_SETTINGS },
   incomes: [],
   goals: [],
-  movements: [],
-  portfolio: []
+  movements: []
 };
 const listeners = new Set();
 
@@ -56,32 +55,20 @@ function rowToMovement(r) {
   return {
     id: r.id, date: r.date, amount: Number(r.amount), type: r.type, subcategory: r.subcategory,
     description: r.description || '', goalId: r.goal_id,
-    positionId: r.position_id, quantity: r.quantity !== null ? Number(r.quantity) : null,
-    side: r.side, unitPrice: r.unit_price !== null ? Number(r.unit_price) : null,
-    createdAt: new Date(r.created_at).getTime()
-  };
-}
-function rowToPosition(r) {
-  return {
-    id: r.id, assetName: r.asset_name, ticker: r.ticker, currency: r.currency,
-    quantity: Number(r.quantity), avgPrice: Number(r.avg_price),
-    currentPrice: r.current_price !== null ? Number(r.current_price) : null,
-    lastPriceUpdatedAt: r.last_price_updated_at ? new Date(r.last_price_updated_at).getTime() : null,
     createdAt: new Date(r.created_at).getTime()
   };
 }
 
 /* ---------- Boot: cargar todo desde Supabase tras login ---------- */
 export async function initState() {
-  const [incomesRes, goalsRes, movementsRes, portfolioRes, settingsRes] = await Promise.all([
+  const [incomesRes, goalsRes, movementsRes, settingsRes] = await Promise.all([
     supabase.from('incomes').select('*'),
     supabase.from('goals').select('*'),
     supabase.from('movements').select('*'),
-    supabase.from('portfolio_positions').select('*'),
     supabase.from('user_settings').select('*').maybeSingle()
   ]);
 
-  if (incomesRes.error || goalsRes.error || movementsRes.error || portfolioRes.error || settingsRes.error) {
+  if (incomesRes.error || goalsRes.error || movementsRes.error || settingsRes.error) {
     showToast('No se pudieron cargar tus datos. Revisá tu conexión e intentá de nuevo.', 'error');
   }
 
@@ -89,8 +76,7 @@ export async function initState() {
     settings: settingsRes.data ? rowToSettings(settingsRes.data) : { ...DEFAULT_SETTINGS },
     incomes: (incomesRes.data || []).map(rowToIncome),
     goals: (goalsRes.data || []).map(rowToGoal),
-    movements: (movementsRes.data || []).map(rowToMovement),
-    portfolio: (portfolioRes.data || []).map(rowToPosition)
+    movements: (movementsRes.data || []).map(rowToMovement)
   };
   notify();
 }
@@ -293,7 +279,6 @@ export async function addMovement({ date, amount, type, subcategory, description
     id, date, amount, type, subcategory,
     description: description || '',
     goalId: type === 'save' ? (goalId || (activeGoal() && activeGoal().id) || null) : null,
-    positionId: null, quantity: null, side: null, unitPrice: null,
     createdAt: Date.now()
   };
   data.movements.push(movement);
@@ -344,16 +329,43 @@ export function movementsForMonth(month) {
   return data.movements.filter((m) => m.date.slice(0, 7) === month);
 }
 
+/* ---------- Actividad reciente ---------- */
+export function daysSinceLastMovement() {
+  if (data.movements.length === 0) return null;
+  const latest = data.movements.reduce((max, m) => (m.date > max ? m.date : max), data.movements[0].date);
+  const latestDate = new Date(`${latest}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const msPerDay = 86400000;
+  return Math.max(0, Math.floor((today - latestDate) / msPerDay));
+}
+
+/* ---------- Resumen semanal ---------- */
+function startOfWeek(date) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  const day = d.getDay();
+  const diff = (day === 0 ? -6 : 1) - day;
+  d.setDate(d.getDate() + diff);
+  return d;
+}
+
+export function weekSummary(referenceDate = new Date()) {
+  const start = startOfWeek(referenceDate);
+  const startISO = start.toISOString().slice(0, 10);
+  const endISO = referenceDate.toISOString().slice(0, 10);
+  const mvs = data.movements.filter((m) => m.date >= startISO && m.date <= endISO);
+  const totals = { life: 0, invest: 0, save: 0 };
+  mvs.forEach((m) => { totals[m.type] += m.amount; });
+  return { start: startISO, end: endISO, ...totals, hasMovements: mvs.length > 0 };
+}
+
 /* ---------- Monthly real summary ---------- */
 export function monthSummary(month) {
   const mvs = movementsForMonth(month);
   const income = getIncomeForMonth(month);
   const totals = { life: 0, invest: 0, save: 0 };
-  mvs.forEach((m) => {
-    // una venta de portafolio es un ingreso de caja, no "invertido este mes"
-    if (m.side === 'sell') return;
-    totals[m.type] += m.amount;
-  });
+  mvs.forEach((m) => { totals[m.type] += m.amount; });
   const incomeTotal = income ? income.salary + income.bonus : 0;
   return {
     income: incomeTotal,
@@ -432,90 +444,4 @@ export function goalTimeline(goal) {
     pace.push((targetARS / totalMonths) * idx);
   });
   return { months, actual, pace, targetARS };
-}
-
-/* ---------- Portfolio ---------- */
-export function portfolioPositions() {
-  return [...data.portfolio].sort((a, b) => a.ticker.localeCompare(b.ticker));
-}
-
-export function positionMarketValueARS(position) {
-  const price = position.currentPrice ?? position.avgPrice;
-  const value = position.quantity * price;
-  return position.currency === 'USD' ? value * data.settings.exchangeRate : value;
-}
-
-export function positionCostBasisARS(position) {
-  const cost = position.quantity * position.avgPrice;
-  return position.currency === 'USD' ? cost * data.settings.exchangeRate : cost;
-}
-
-export function portfolioSummary() {
-  const positions = data.portfolio.filter((p) => p.quantity > 0);
-  const marketValue = positions.reduce((sum, p) => sum + positionMarketValueARS(p), 0);
-  const costBasis = positions.reduce((sum, p) => sum + positionCostBasisARS(p), 0);
-  const gain = marketValue - costBasis;
-  const gainPct = costBasis > 0 ? (gain / costBasis) * 100 : 0;
-  return { positions, marketValue, costBasis, gain, gainPct };
-}
-
-export async function getOrCreatePosition({ assetName, ticker, currency }) {
-  const normalizedTicker = ticker.trim().toUpperCase();
-  const existing = data.portfolio.find((p) => p.ticker === normalizedTicker);
-  if (existing) return existing;
-
-  const { data: row, error } = await supabase
-    .from('portfolio_positions')
-    .upsert(
-      { asset_name: assetName, ticker: normalizedTicker, currency, quantity: 0, avg_price: 0 },
-      { onConflict: 'user_id,ticker' }
-    )
-    .select()
-    .single();
-  if (error) throw error;
-
-  const position = rowToPosition(row);
-  data.portfolio.push(position);
-  notify();
-  return position;
-}
-
-export async function updatePositionPrice(id, currentPrice) {
-  const position = data.portfolio.find((p) => p.id === id);
-  if (!position) return;
-  const prevPrice = position.currentPrice;
-  const prevUpdatedAt = position.lastPriceUpdatedAt;
-  position.currentPrice = currentPrice;
-  position.lastPriceUpdatedAt = Date.now();
-  notify();
-
-  const { error } = await supabase.from('portfolio_positions')
-    .update({ current_price: currentPrice, last_price_updated_at: new Date().toISOString() })
-    .eq('id', id);
-  if (error) {
-    position.currentPrice = prevPrice;
-    position.lastPriceUpdatedAt = prevUpdatedAt;
-    notify();
-    showToast('No se pudo actualizar el precio.', 'error');
-  }
-}
-
-export async function recordPortfolioTrade({ positionId, side, quantity, unitPrice, date, description }) {
-  const { error } = await supabase.rpc('record_portfolio_trade', {
-    p_position_id: positionId,
-    p_side: side,
-    p_quantity: quantity,
-    p_unit_price: unitPrice,
-    p_date: date,
-    p_description: description || ''
-  });
-  if (error) throw error;
-
-  const [movementsRes, portfolioRes] = await Promise.all([
-    supabase.from('movements').select('*'),
-    supabase.from('portfolio_positions').select('*')
-  ]);
-  data.movements = (movementsRes.data || []).map(rowToMovement);
-  data.portfolio = (portfolioRes.data || []).map(rowToPosition);
-  notify();
 }
