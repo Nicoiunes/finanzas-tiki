@@ -231,8 +231,8 @@ export function renderSummary() {
         <label for="invest-slider" style="font-size:15px">De tu ingreso mensual</label>
         <span class="slider-value">${investPercent}%</span>
       </div>
-      <input type="range" id="invest-slider" min="25" max="30" step="1" value="${investPercent}">
-      <div class="slider-caption">Entre 25% y 30%.${plan.hasIncome ? ` Este mes son ${formatMoney(plan.investAmount)}.` : ''}</div>
+      <input type="range" id="invest-slider" min="0" max="100" step="1" value="${investPercent}">
+      <div class="slider-caption">${plan.hasIncome ? `Este mes son ${formatMoney(plan.investAmount)}.` : 'Elegí qué parte de tu ingreso va a inversión.'}</div>
     </div>
 
     ${past.length > 0 ? `

@@ -4,7 +4,7 @@ import { getData, subscribe, initState, currentMonthKey } from './state.js';
 import { formatMonthLabel } from './format.js';
 import { applyTheme } from './theme.js';
 import { showToast } from './ui/toast.js';
-import { renderAuthScreen } from './ui/auth-screen.js';
+import { renderAuthScreen, renderNewPasswordScreen } from './ui/auth-screen.js';
 import { renderSummary } from './ui/summary.js';
 import { renderIncome } from './ui/income.js';
 import { renderRegister } from './ui/register.js';
@@ -101,26 +101,57 @@ const bootSplash = document.getElementById('boot-splash');
 const authScreen = document.getElementById('auth-screen');
 const appShell = document.getElementById('app-shell');
 
-supabase.auth.onAuthStateChange(async (_event, session) => {
-  setCurrentEmail(session?.user?.email ?? null);
-  if (session) {
-    authScreen.hidden = true;
-    if (!appStarted) {
-      appStarted = true;
-      bootSplash.hidden = false;
-      appShell.hidden = true;
-      try {
-        await initState();
-      } catch (err) {
-        showToast('No se pudieron cargar tus datos. Revisá tu conexión.', 'error');
-      }
-      bootSplash.hidden = true;
-      appShell.hidden = false;
-      startApp();
-    } else {
-      bootSplash.hidden = true;
-      appShell.hidden = false;
+// Si se abrió el link de "recuperar contraseña", primero se elige la nueva.
+let recovering = /type=recovery/.test(window.location.hash) || /type=recovery/.test(window.location.search);
+
+function clearAuthParamsFromUrl() {
+  if (window.location.hash || window.location.search) {
+    history.replaceState(null, '', window.location.pathname);
+  }
+}
+
+async function showApp() {
+  authScreen.hidden = true;
+  if (!appStarted) {
+    appStarted = true;
+    bootSplash.hidden = false;
+    appShell.hidden = true;
+    try {
+      await initState();
+    } catch (err) {
+      showToast('No se pudieron cargar tus datos. Revisá tu conexión.', 'error');
     }
+    bootSplash.hidden = true;
+    appShell.hidden = false;
+    startApp();
+  } else {
+    bootSplash.hidden = true;
+    appShell.hidden = false;
+  }
+}
+
+function showNewPassword() {
+  bootSplash.hidden = true;
+  appShell.hidden = true;
+  renderNewPasswordScreen(() => {
+    recovering = false;
+    clearAuthParamsFromUrl();
+    showToast('Listo, tu contraseña nueva quedó guardada.');
+    showApp();
+  });
+  authScreen.hidden = false;
+}
+
+supabase.auth.onAuthStateChange((event, session) => {
+  setCurrentEmail(session?.user?.email ?? null);
+  if (event === 'PASSWORD_RECOVERY') recovering = true;
+  if (session && recovering) {
+    showNewPassword();
+    return;
+  }
+  if (session) {
+    clearAuthParamsFromUrl();
+    showApp();
   } else {
     appStarted = false;
     bootSplash.hidden = true;

@@ -43,7 +43,7 @@ create table public.movements (
 
 create table public.user_settings (
   user_id        uuid primary key default auth.uid() references auth.users(id) on delete cascade,
-  invest_percent int not null default 27 check (invest_percent between 25 and 30),
+  invest_percent int not null default 27 check (invest_percent between 0 and 100),
   exchange_rate  numeric not null default 1000 check (exchange_rate > 0),
   theme          text not null default 'system' check (theme in ('light', 'dark', 'system')),
   updated_at     timestamptz not null default now()

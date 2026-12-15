@@ -40,6 +40,11 @@ export function mountMovementForm(root, { initial = {}, idPrefix = 'mv', submitL
         <div class="field-error" hidden></div>
       </div>
 
+      <div class="card desc-card">
+        <label for="${id('description')}" class="desc-label">Descripción</label>
+        <input type="text" class="desc-input" id="${id('description')}" maxlength="120" autocomplete="off" value="${escapeHtml(initial.description || '')}" placeholder="¿En qué fue? Ej: súper del finde">
+      </div>
+
       <div class="block">
         <div class="block-label" id="${id('type-label')}">Tipo</div>
         <div class="segmented" id="${id('type')}" role="group" aria-labelledby="${id('type-label')}">
@@ -58,10 +63,6 @@ export function mountMovementForm(root, { initial = {}, idPrefix = 'mv', submitL
         <div class="form-row" id="${id('field-date')}">
           <label for="${id('date')}">Fecha</label>
           <input type="date" id="${id('date')}" value="${initial.date || todayISO()}" max="${todayISO()}">
-        </div>
-        <div class="form-row">
-          <label for="${id('description')}">Nota</label>
-          <input type="text" id="${id('description')}" maxlength="80" value="${escapeHtml(initial.description || '')}" placeholder="Opcional">
         </div>
       </div>
       <div class="field-error" id="${id('date-error')}" hidden style="margin:-6px 0 12px 16px"></div>

@@ -12,6 +12,20 @@ export async function signIn(email, password) {
   return data;
 }
 
+export function appUrl() {
+  return window.location.origin + window.location.pathname;
+}
+
+export async function requestPasswordReset(email) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
+  if (error) throw error;
+}
+
+export async function updatePassword(password) {
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+}
+
 export async function signOut() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
@@ -34,7 +48,8 @@ export function setCurrentEmail(email) {
 const AUTH_ERROR_MESSAGES = {
   'Invalid login credentials': 'Email o contraseña incorrectos.',
   'User already registered': 'Ya existe una cuenta con ese email.',
-  'Password should be at least 6 characters': 'La contraseña tiene que tener al menos 6 caracteres.'
+  'Password should be at least 6 characters': 'La contraseña tiene que tener al menos 6 caracteres.',
+  'New password should be different from the old password.': 'La contraseña nueva tiene que ser distinta de la anterior.'
 };
 
 export function translateAuthError(error) {
