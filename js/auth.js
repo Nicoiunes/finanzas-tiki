@@ -38,5 +38,16 @@ const AUTH_ERROR_MESSAGES = {
 };
 
 export function translateAuthError(error) {
-  return AUTH_ERROR_MESSAGES[error?.message] || 'No se pudo completar la operación. Intentá de nuevo.';
+  const msg = error?.message || '';
+  if (AUTH_ERROR_MESSAGES[msg]) return AUTH_ERROR_MESSAGES[msg];
+  if (error?.code === 'email_not_confirmed' || /email not confirmed/i.test(msg)) {
+    return 'Tu email todavía no está confirmado. Revisá tu correo y tocá el link de confirmación.';
+  }
+  if (error?.status === 429 || /rate limit|too many/i.test(msg)) {
+    return 'Hubo demasiados intentos seguidos. Esperá unos minutos y probá de nuevo.';
+  }
+  if (error?.name === 'AuthRetryableFetchError' || /failed to fetch|load failed|network/i.test(msg) || error?.status === 0 || error?.status >= 500) {
+    return 'No se pudo conectar con el servidor de la app. Puede estar pausado o sin conexión.';
+  }
+  return 'No se pudo completar la operación. Intentá de nuevo.';
 }
