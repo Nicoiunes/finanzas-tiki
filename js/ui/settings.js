@@ -1,4 +1,5 @@
-import { getData, updateSettings } from '../state.js';
+import { getData, updateSettings, activeGoal } from '../state.js';
+import { openGoalModal } from './goal-form.js';
 import { exportData, loadLegacyData } from '../storage.js';
 import { hasMigrated, accountIsEmpty, importLegacyData } from '../migration.js';
 import { getCurrentEmail, signOut } from '../auth.js';
@@ -28,6 +29,7 @@ export function renderSettings() {
   const { settings } = getData();
 
   const email = getCurrentEmail();
+  const goal = activeGoal();
 
   container.innerHTML = `
     <div class="section-title mt-0">Cuenta</div>
@@ -36,11 +38,21 @@ export function renderSettings() {
       <button class="btn btn-danger" id="btn-logout" type="button">Cerrar sesión</button>
     </div>
 
+    <div class="section-title">Objetivo de ahorro</div>
+    <div class="card">
+      <p class="text-muted" style="font-size:15px; margin-bottom:14px">
+        ${goal
+          ? `Tu objetivo activo es <strong style="color:var(--text)">${escapeHtml(goal.name)}</strong>. Lo ves en Resumen.`
+          : 'No tenés un objetivo. Es opcional: si creás uno, aparece en Resumen con lo que te falta y cuánto separar por mes.'}
+      </p>
+      <button class="btn btn-secondary" id="btn-goal-settings" type="button">${goal ? 'Editar objetivo' : 'Crear objetivo'}</button>
+    </div>
+
     <div class="section-title">Apariencia</div>
     <div class="card">
       <div class="field mt-0" style="margin-bottom:0">
-        <label>Tema</label>
-        <div class="segmented" id="theme-segmented">
+        <label id="theme-label">Tema</label>
+        <div class="segmented" id="theme-segmented" role="group" aria-labelledby="theme-label">
           <button type="button" data-theme-opt="light" class="${settings.theme === 'light' ? 'is-active' : ''}">Claro</button>
           <button type="button" data-theme-opt="dark" class="${settings.theme === 'dark' ? 'is-active' : ''}">Oscuro</button>
           <button type="button" data-theme-opt="system" class="${settings.theme === 'system' ? 'is-active' : ''}">Sistema</button>
@@ -65,6 +77,11 @@ export function renderSettings() {
 
     ${legacyImportSection()}
   `;
+
+  document.getElementById('btn-goal-settings').addEventListener('click', () => {
+    document.getElementById('settings-modal').hidden = true;
+    openGoalModal(goal);
+  });
 
   document.getElementById('exchange-rate').addEventListener('change', (e) => {
     const value = parseFloat(e.target.value);

@@ -1,5 +1,5 @@
-import { getData, deleteMovement, currentMonthKey } from '../state.js';
-import { formatMoney, formatDateShort, formatMonthLabel } from '../format.js';
+import { getData, currentMonthKey } from '../state.js';
+import { formatMoney, formatMonthLabel, todayISO, escapeHtml } from '../format.js';
 import { TYPES } from '../categories.js';
 import { openConfirmModal } from './confirm-card.js';
 import { showToast } from './toast.js';
@@ -15,6 +15,20 @@ function monthOptions() {
   return [...months].sort().reverse();
 }
 
+const SHORT_TYPE = { life: 'Vida', invest: 'Inversión', save: 'Ahorro' };
+
+function dayLabel(dateStr) {
+  const today = todayISO();
+  const d = new Date(`${dateStr}T00:00:00`);
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yISO = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+  if (dateStr === today) return 'Hoy';
+  if (dateStr === yISO) return 'Ayer';
+  const label = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'short' });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 export function renderHistory() {
   const all = getData().movements;
   const filtered = all
@@ -24,77 +38,84 @@ export function renderHistory() {
 
   const exportMonth = filterMonth === 'all' ? currentMonthKey() : filterMonth;
 
+  const groups = [];
+  filtered.forEach((m) => {
+    const last = groups[groups.length - 1];
+    if (last && last.date === m.date) last.items.push(m);
+    else groups.push({ date: m.date, items: [m] });
+  });
+
   container.innerHTML = `
-    <div class="section-title mt-0">Historial</div>
-    <div class="filter-row">
-      <select id="filter-month">
+    <div class="row-top" style="align-items:center; margin:0 0 12px">
+      <label class="sr-only" for="filter-month">Mes</label>
+      <select id="filter-month" class="month-select">
         <option value="all">Todos los meses</option>
-        ${monthOptions().map((m) => `<option value="${m}" ${m === filterMonth ? 'selected' : ''}>${m}</option>`).join('')}
+        ${monthOptions().map((m) => `<option value="${m}" ${m === filterMonth ? 'selected' : ''}>${formatMonthLabel(m)}</option>`).join('')}
       </select>
-      <select id="filter-type">
-        <option value="all">Todas las categorías</option>
-        ${Object.entries(TYPES).map(([key, meta]) => `<option value="${key}" ${key === filterType ? 'selected' : ''}>${meta.label}</option>`).join('')}
-      </select>
+      <button class="icon-btn icon-btn-filled icon-btn-accent" id="btn-export-pdf" type="button" aria-label="Descargar PDF de ${formatMonthLabel(exportMonth)}" title="Descargar PDF de ${formatMonthLabel(exportMonth)}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="M7 10l5 5 5-5"></path><path d="M5 21h14"></path></svg>
+      </button>
     </div>
 
-    <div class="card" style="margin-top:0">
-      <p class="text-muted" style="font-size:12.5px; margin-bottom:10px">Descargá un PDF con el resumen de ${formatMonthLabel(exportMonth)}.</p>
-      <button class="btn btn-secondary" id="btn-export-pdf" type="button">Exportar PDF</button>
+    <div class="segmented" id="filter-type" role="group" aria-label="Filtrar por tipo" style="margin-bottom:6px">
+      <button type="button" data-filter="all" class="${filterType === 'all' ? 'is-active' : ''}" aria-pressed="${filterType === 'all'}">Todos</button>
+      ${Object.keys(TYPES).map((key) => `
+        <button type="button" data-filter="${key}" class="${key === filterType ? 'is-active' : ''}" aria-pressed="${key === filterType}">${SHORT_TYPE[key]}</button>
+      `).join('')}
     </div>
 
     ${filtered.length === 0 ? `
-      <div class="card">
+      <div class="card" style="margin-top:14px">
         <div class="empty-state">
-          <div class="icon">🗂️</div>
-          <p>No hay movimientos que coincidan con el filtro.</p>
+          <p>No hay movimientos para mostrar.</p>
         </div>
       </div>
     ` : `
-      <div class="card">
-        ${filtered.map((m) => `
-          <div class="list-item">
-            <div class="list-item-main">
-              <div class="list-item-title">${m.description || TYPES[m.type].label}</div>
-              <div class="list-item-sub">
-                <span class="cat-tag ${TYPES[m.type].className}">${m.subcategory}</span>
-                <span style="margin-left:6px">${formatDateShort(m.date)}</span>
+      ${groups.map((g) => `
+        <div class="day-head">
+          <span>${dayLabel(g.date)}</span>
+          <span class="amount">${formatMoney(g.items.reduce((s, m) => s + m.amount, 0))}</span>
+        </div>
+        <div class="card card-flush" style="margin-bottom:0">
+          ${g.items.map((m) => `
+            <button class="row" data-edit-mv="${m.id}" type="button" aria-label="Editar ${escapeHtml(m.description || m.subcategory)}, ${formatMoney(m.amount)}">
+              <div class="row-icon is-round" style="background:var(--cat-${m.type})" aria-hidden="true">${escapeHtml((m.subcategory || '?').charAt(0))}</div>
+              <div class="row-main">
+                <div class="row-top">
+                  <span class="row-title" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap">${escapeHtml(m.description || m.subcategory)}</span>
+                  <span class="row-value">${formatMoney(m.amount)}</span>
+                </div>
+                <div class="row-sub">${escapeHtml(m.subcategory)} · ${TYPES[m.type].label}</div>
               </div>
-            </div>
-            <div class="list-item-amount amount">${formatMoney(m.amount)}</div>
-            <div class="list-item-actions">
-              <button class="icon-btn" data-edit-mv="${m.id}" aria-label="Editar" type="button">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-              </button>
-              <button class="icon-btn" data-delete-mv="${m.id}" aria-label="Borrar" type="button">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
-              </button>
-            </div>
-          </div>
-        `).join('')}
-      </div>
+            </button>
+          `).join('')}
+        </div>
+      `).join('')}
+      <p class="footnote">Tocá un movimiento para editarlo o borrarlo.</p>
     `}
   `;
 
   document.getElementById('btn-export-pdf').addEventListener('click', async () => {
     const btn = document.getElementById('btn-export-pdf');
     btn.disabled = true;
-    btn.textContent = 'Generando…';
+    showToast('Generando el PDF…');
     try {
       await exportMonthlyPDF(exportMonth);
     } catch (err) {
       showToast('No se pudo generar el PDF.', 'error');
     }
     btn.disabled = false;
-    btn.textContent = 'Exportar PDF';
   });
 
   document.getElementById('filter-month').addEventListener('change', (e) => {
     filterMonth = e.target.value;
     renderHistory();
   });
-  document.getElementById('filter-type').addEventListener('change', (e) => {
-    filterType = e.target.value;
-    renderHistory();
+  container.querySelectorAll('#filter-type [data-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filterType = btn.getAttribute('data-filter');
+      renderHistory();
+    });
   });
 
   container.querySelectorAll('[data-edit-mv]').forEach((btn) => {
@@ -103,16 +124,6 @@ export function renderHistory() {
       const mv = all.find((m) => m.id === id);
       if (!mv) return;
       openConfirmModal({ initial: mv, editingId: id, onSaved: () => renderHistory() });
-    });
-  });
-
-  container.querySelectorAll('[data-delete-mv]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.getAttribute('data-delete-mv');
-      if (!confirm('¿Borrar este movimiento?')) return;
-      deleteMovement(id);
-      showToast('Movimiento borrado.');
-      renderHistory();
     });
   });
 }

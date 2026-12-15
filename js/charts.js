@@ -1,45 +1,18 @@
 import { formatMoney, formatMonthLabel } from './format.js';
-import { CHART_PALETTE } from './categories.js';
 
-let donutChart = null;
 let goalChart = null;
 
-function isDark() {
-  const explicit = document.documentElement.getAttribute('data-theme');
-  if (explicit) return explicit === 'dark';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
-export function renderLifeBreakdownChart(canvasEl, breakdown) {
-  if (donutChart) { donutChart.destroy(); donutChart = null; }
-  if (!canvasEl || breakdown.length === 0) return;
-  donutChart = new Chart(canvasEl, {
-    type: 'doughnut',
-    data: {
-      labels: breakdown.map((b) => b.subcategory),
-      datasets: [{
-        data: breakdown.map((b) => b.amount),
-        backgroundColor: breakdown.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]),
-        borderWidth: 0
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: '68%',
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: (item) => `${item.label}: ${formatMoney(item.raw)}` } }
-      }
-    }
-  });
+// Toma los colores de las variables CSS, así sigue al modo claro u oscuro.
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
 export function renderGoalTimelineChart(canvasEl, timeline) {
   if (goalChart) { goalChart.destroy(); goalChart = null; }
   if (!canvasEl || !timeline) return;
-  const textColor = isDark() ? '#A6B0AC' : '#5B6663';
-  const gridColor = isDark() ? '#2E3835' : '#DDE2E0';
+  const textColor = cssVar('--text-muted');
+  const gridColor = cssVar('--border');
+  const font = { family: cssVar('--font-sans') || 'system-ui', size: 12 };
   goalChart = new Chart(canvasEl, {
     type: 'bar',
     data: {
@@ -49,7 +22,7 @@ export function renderGoalTimelineChart(canvasEl, timeline) {
           type: 'line',
           label: 'Ritmo necesario',
           data: timeline.pace,
-          borderColor: '#C99A3E',
+          borderColor: cssVar('--accent'),
           borderDash: [5, 4],
           pointRadius: 0,
           borderWidth: 2,
@@ -60,8 +33,8 @@ export function renderGoalTimelineChart(canvasEl, timeline) {
           type: 'bar',
           label: 'Ahorrado acumulado',
           data: timeline.actual,
-          backgroundColor: '#2F4F4A',
-          borderRadius: 4,
+          backgroundColor: cssVar('--cat-save'),
+          borderRadius: 6,
           maxBarThickness: 22
         }
       ]
@@ -71,12 +44,12 @@ export function renderGoalTimelineChart(canvasEl, timeline) {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11 } } },
+        legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font } },
         tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${formatMoney(item.raw)}` } }
       },
       scales: {
-        x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
-        y: { ticks: { color: textColor, font: { size: 11 }, callback: (v) => formatMoney(v) }, grid: { color: gridColor } }
+        x: { ticks: { color: textColor, font }, grid: { display: false } },
+        y: { ticks: { color: textColor, font, callback: (v) => formatMoney(v) }, grid: { color: gridColor } }
       }
     }
   });

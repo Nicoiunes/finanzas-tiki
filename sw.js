@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finanzas-tiki-v5';
+const CACHE_NAME = 'finanzas-tiki-v6';
 
 const PRECACHE_PATHS = [
   './',
@@ -26,11 +26,8 @@ const PRECACHE_PATHS = [
   './js/ui/settings.js',
   './js/ui/toast.js',
   './js/ui/confirm-card.js',
+  './js/ui/movement-form.js',
   './js/ui/goal-form.js',
-  './fonts/inter-var.woff2',
-  './fonts/ibm-plex-mono-400.woff2',
-  './fonts/ibm-plex-mono-500.woff2',
-  './fonts/ibm-plex-mono-600.woff2',
   './icons/icon-192.png',
   './icons/icon-180.png',
   './icons/icon-512.png',

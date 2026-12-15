@@ -4,9 +4,8 @@ import {
   lifeExpenseBreakdown, goalTimeline, daysSinceLastMovement, weekSummary
 } from '../state.js';
 import { formatMoney, formatMonthLabel, escapeHtml, todayISO } from '../format.js';
-import { CHART_PALETTE } from '../categories.js';
 import { openGoalModal } from './goal-form.js';
-import { renderLifeBreakdownChart, renderGoalTimelineChart } from '../charts.js';
+import { renderGoalTimelineChart } from '../charts.js';
 import { getInsights } from '../insights.js';
 import { showToast } from './toast.js';
 
@@ -51,220 +50,197 @@ export function renderSummary() {
 
   const showInactivityBanner = !inactivityDismissed && inactivityDays !== null && inactivityDays >= 4;
 
+  const leftToSpend = plan.lifeAmount - summary.life;
+  const spentPct = plan.lifeAmount > 0 ? Math.min(100, (summary.life / plan.lifeAmount) * 100) : 100;
+  const pctOf = (part, total) => (total > 0 ? Math.min(100, (part / total) * 100) : 0);
+  const closeIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+
+  const buckets = [
+    { key: 'life', label: 'Gastos de vida', real: summary.life, plan: plan.lifeAmount, show: true },
+    { key: 'invest', label: 'Inversión', real: summary.invest, plan: plan.investAmount, show: true },
+    { key: 'save', label: goal ? 'Ahorro para tu objetivo' : 'Ahorro', real: summary.save, plan: plan.saveAmount, show: !!goal || summary.save > 0 }
+  ].filter((b) => b.show);
+
   container.innerHTML = `
     ${showInactivityBanner ? `
       <div class="card" id="inactivity-banner">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px">
-          <p style="font-size:13.5px; margin:0">⏰ Hace ${inactivityDays} días que no cargás nada — ¿te olvidaste de anotar algo?</p>
-          <button class="icon-btn" id="btn-dismiss-inactivity" aria-label="Cerrar" type="button">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-          </button>
+        <div class="row-top" style="align-items:flex-start">
+          <p style="font-size:15px">Hace ${inactivityDays} días que no cargás nada. ¿Te olvidaste de anotar algo?</p>
+          <button class="icon-btn" id="btn-dismiss-inactivity" aria-label="Cerrar aviso" type="button" style="margin:-10px -10px 0 0">${closeIcon}</button>
         </div>
-        <button class="btn btn-secondary" id="btn-goto-register" type="button" style="margin-top:12px">Registrar ahora</button>
+        <button class="btn btn-secondary btn-small" id="btn-goto-register" type="button" style="margin-top:10px">Registrar ahora</button>
       </div>
     ` : ''}
 
     ${showCloseBanner ? `
       <div class="card" id="month-close-banner">
-        <div class="card-title" style="display:flex; justify-content:space-between; align-items:center">
-          <span>Cierre de ${formatMonthLabel(monthCloseFor)}</span>
-          <button class="icon-btn" id="btn-dismiss-month-close" aria-label="Cerrar" type="button">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-          </button>
+        <div class="row-top" style="align-items:center">
+          <span class="card-title" style="margin:0">Cierre de ${formatMonthLabel(monthCloseFor)}</span>
+          <button class="icon-btn" id="btn-dismiss-month-close" aria-label="Cerrar aviso" type="button" style="margin-right:-10px">${closeIcon}</button>
         </div>
         <div class="chart-legend-list">
-          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-life)"></span><span class="name">Gastos de vida</span><span class="pct">${formatMoney(closeSummary.life)} <span class="text-faint">/ ${formatMoney(closePlan.lifeAmount)} plan.</span></span></div>
-          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-invest)"></span><span class="name">Inversión</span><span class="pct">${formatMoney(closeSummary.invest)} <span class="text-faint">/ ${formatMoney(closePlan.investAmount)} plan.</span></span></div>
-          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-save)"></span><span class="name">Ahorro</span><span class="pct">${formatMoney(closeSummary.save)} <span class="text-faint">/ ${formatMoney(closePlan.saveAmount)} plan.</span></span></div>
+          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-life)"></span><span class="name">Gastos de vida</span><span class="pct">${formatMoney(closeSummary.life)} de ${formatMoney(closePlan.lifeAmount)}</span></div>
+          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-invest)"></span><span class="name">Inversión</span><span class="pct">${formatMoney(closeSummary.invest)} de ${formatMoney(closePlan.investAmount)}</span></div>
+          <div class="chart-legend-row"><span class="dot" style="background:var(--cat-save)"></span><span class="name">Ahorro</span><span class="pct">${formatMoney(closeSummary.save)} de ${formatMoney(closePlan.saveAmount)}</span></div>
         </div>
         ${surplus > 0 ? `
-          <div class="divider-label">Sobrante de gastos de vida</div>
-          <p style="font-size:13.5px; margin:0 0 12px">
+          <p style="font-size:15px; margin:14px 0 12px">
             Te sobraron ${formatMoney(surplus)} de lo planificado para gastos de vida. ¿Qué querés hacer con eso?
           </p>
           ${surplusHandled ? `
-            <p class="text-muted" style="font-size:13px; margin:0">✓ Ya lo moviste.</p>
+            <p class="caption">Listo, ya lo moviste.</p>
           ` : `
             <div class="btn-block-row">
-              <button class="btn btn-secondary" id="btn-surplus-invest" type="button">Mover a Inversión</button>
-              ${goal ? `<button class="btn btn-secondary" id="btn-surplus-goal" type="button">Mover al objetivo</button>` : ''}
+              <button class="btn btn-secondary btn-small" id="btn-surplus-invest" type="button">Pasar a inversión</button>
+              ${goal ? `<button class="btn btn-secondary btn-small" id="btn-surplus-goal" type="button">Pasar al objetivo</button>` : ''}
             </div>
           `}
         ` : ''}
       </div>
     ` : ''}
 
-    <div class="section-title mt-0">Este mes · ${formatMonthLabel(month)}</div>
     ${summary.hasIncome ? `
       <div class="card">
-        <div class="card-title">Resumen real</div>
-        <div class="summary-grid">
-          <div class="summary-stat">
-            <div class="label">Ingreso</div>
-            <div class="value amount">${formatMoney(summary.income)}</div>
-          </div>
-          <div class="summary-stat cat-life">
-            <div class="label">Gastos de vida</div>
-            <div class="value amount">${formatMoney(summary.life)}</div>
-          </div>
-          <div class="summary-stat cat-invest">
-            <div class="label">Invertido</div>
-            <div class="value amount">${formatMoney(summary.invest)}</div>
-          </div>
-          <div class="summary-stat cat-save">
-            <div class="label">Ahorrado</div>
-            <div class="value amount">${formatMoney(summary.save)}</div>
-          </div>
+        <div class="hero-label">Te queda para gastar</div>
+        <div class="hero-value ${leftToSpend < 0 ? 'is-negative' : ''}">${formatMoney(leftToSpend)}</div>
+        <div class="caption">de ${formatMoney(plan.lifeAmount)} para gastos de vida este mes</div>
+        <div class="track"><span style="width:${spentPct}%; background:${leftToSpend < 0 ? 'var(--danger)' : 'var(--accent)'}"></span></div>
+        <div class="hero-foot">
+          <span>Ingreso ${formatMoney(summary.income)}</span>
+          <span>Gastaste ${formatMoney(summary.life)}</span>
         </div>
       </div>
+
+      <div class="section-title">Reparto del mes</div>
+      <div class="card card-flush">
+        ${buckets.map((b) => `
+          <div class="row">
+            <div class="row-icon" style="background:var(--cat-${b.key}-soft)"><span class="dot" style="background:var(--cat-${b.key})"></span></div>
+            <div class="row-main">
+              <div class="row-top">
+                <span class="row-title">${b.label}</span>
+                <span class="row-value">${formatMoney(b.real)}</span>
+              </div>
+              <div class="row-sub">${b.plan > 0 ? `de ${formatMoney(b.plan)} planificado` : 'sin monto planificado'}</div>
+              ${b.plan > 0 ? `<div class="track is-thin"><span style="width:${pctOf(b.real, b.plan)}%; background:var(--cat-${b.key})"></span></div>` : ''}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      ${plan.shortfall > 0 ? `
+        <div class="goal-warning" style="margin:-4px 0 14px">Con este ingreso no llegás a la cuota del objetivo: faltan ${formatMoney(plan.shortfall)} por mes.</div>
+      ` : ''}
     ` : `
       <div class="card">
         <div class="empty-state">
-          <div class="icon">💰</div>
-          <p>Todavía no cargaste tu ingreso de este mes.</p>
+          <p>Cargá tu ingreso de ${formatMonthLabel(month)} para ver cuánto te queda para gastar.</p>
           <button class="btn btn-primary" id="btn-goto-income" type="button">Cargar ingreso</button>
         </div>
       </div>
     `}
 
     <div class="section-title">Esta semana</div>
-    <div class="card">
-      ${week.hasMovements ? `
-        <div class="summary-grid" style="grid-template-columns:1fr 1fr 1fr">
-          <div class="summary-stat cat-life">
-            <div class="label">Vida</div>
-            <div class="value amount">${formatMoney(week.life)}</div>
-          </div>
-          <div class="summary-stat cat-invest">
-            <div class="label">Inversión</div>
-            <div class="value amount">${formatMoney(week.invest)}</div>
-          </div>
-          <div class="summary-stat cat-save">
-            <div class="label">Ahorro</div>
-            <div class="value amount">${formatMoney(week.save)}</div>
-          </div>
+    ${week.hasMovements ? `
+      <div class="summary-grid is-3" style="margin-bottom:14px">
+        <div class="summary-stat cat-life">
+          <div class="label">Vida</div>
+          <div class="value">${formatMoney(week.life)}</div>
         </div>
-      ` : `
-        <p class="text-muted" style="font-size:13.5px; margin:0">Todavía no cargaste movimientos esta semana.</p>
-      `}
-    </div>
-
-    <div class="section-title">Insights</div>
-    <div class="card">
-      ${insights.length === 0 ? `
-        <div class="empty-state" style="padding:20px">
-          <div class="icon">💡</div>
-          <p>Los insights van a aparecer acá a medida que cargues más meses.</p>
+        <div class="summary-stat cat-invest">
+          <div class="label">Inversión</div>
+          <div class="value">${formatMoney(week.invest)}</div>
         </div>
-      ` : `
-        <div class="chart-legend-list">
-          ${insights.map((text) => `<div style="font-size:13.5px; line-height:1.5">💡&nbsp; ${escapeHtml(text)}</div>`).join('')}
+        <div class="summary-stat cat-save">
+          <div class="label">Ahorro</div>
+          <div class="value">${formatMoney(week.save)}</div>
         </div>
-      `}
-    </div>
-
-    <div class="section-title">Reparto planificado</div>
-    <div class="card">
-      <div class="slider-row">
-        <span class="text-muted" style="font-size:13px">Inversión</span>
-        <span class="slider-value">${investPercent}%</span>
-      </div>
-      <input type="range" id="invest-slider" min="25" max="30" step="1" value="${investPercent}">
-      <div class="slider-caption">Entre 25% y 30% de tu ingreso mensual.</div>
-
-      ${plan.hasIncome ? `
-        <div class="repartition-bars">
-          <span style="width:${(plan.lifeAmount / plan.incomeTotal) * 100 || 0}%; background:var(--cat-life)"></span>
-          <span style="width:${(plan.investAmount / plan.incomeTotal) * 100 || 0}%; background:var(--cat-invest)"></span>
-          <span style="width:${(plan.saveAmount / plan.incomeTotal) * 100 || 0}%; background:var(--cat-save)"></span>
-        </div>
-        <div class="repartition-legend">
-          <span><span class="dot" style="background:var(--cat-life)"></span>Vida ${formatMoney(plan.lifeAmount)}</span>
-          <span><span class="dot" style="background:var(--cat-invest)"></span>Inversión ${formatMoney(plan.investAmount)}</span>
-          <span><span class="dot" style="background:var(--cat-save)"></span>Ahorro ${formatMoney(plan.saveAmount)}</span>
-        </div>
-        ${plan.shortfall > 0 ? `
-          <div class="goal-warning">Al ritmo actual no llegás a la cuota necesaria del objetivo: faltan ${formatMoney(plan.shortfall)} más por mes.</div>
-        ` : ''}
-      ` : `<div class="field-hint">Cargá tu ingreso del mes para ver el reparto en pesos.</div>`}
-    </div>
-
-    <div class="section-title">Objetivo</div>
-    ${goal ? `
-      <div class="card">
-        <div class="card-title">${goal.name}</div>
-        <div class="goal-progress-track">
-          <div class="goal-progress-fill" style="width:${progress.percent}%"></div>
-        </div>
-        <div class="goal-meta-row">
-          <span>${formatMoney(progress.saved)} ahorrado</span>
-          <span>${formatMoney(progress.targetARS)}</span>
-        </div>
-        <div class="goal-stats">
-          <div class="summary-stat">
-            <div class="label">Falta</div>
-            <div class="value amount">${formatMoney(progress.remaining)}</div>
-          </div>
-          <div class="summary-stat">
-            <div class="label">Cuota mensual necesaria</div>
-            <div class="value amount">${formatMoney(progress.monthlyQuota)}</div>
-          </div>
-        </div>
-        <div class="field-hint" style="margin-top:10px">
-          ${progress.isOverdue ? 'La fecha límite ya pasó.' : `${progress.daysRemaining} días restantes (${progress.monthsRemaining} ${progress.monthsRemaining === 1 ? 'mes' : 'meses'})`}
-        </div>
-        <button class="btn btn-ghost" id="btn-edit-goal" type="button" style="margin-top:14px">Editar objetivo</button>
       </div>
     ` : `
-      <div class="card">
-        <div class="empty-state">
-          <div class="icon">🎯</div>
-          <p>No tenés un objetivo activo todavía. Creá uno para empezar a hacer seguimiento.</p>
-          <button class="btn btn-primary" id="btn-new-goal" type="button">Crear objetivo</button>
-        </div>
-      </div>
+      <div class="card"><p class="caption">Todavía no cargaste movimientos esta semana.</p></div>
     `}
 
-    <div class="section-title">Gastos de vida por categoría · ${formatMonthLabel(month)}</div>
+    ${goal ? `
+      <div class="section-title">Objetivo</div>
+      <div class="card">
+        <div class="goal-head">
+          <span class="card-title" style="margin:0">${escapeHtml(goal.name)}</span>
+          <span class="goal-pct">${progress.percent.toFixed(0)}%</span>
+        </div>
+        <div class="track"><span style="width:${progress.percent}%; background:var(--cat-save)"></span></div>
+        <div class="row-top" style="margin-top:6px">
+          <span class="caption">${formatMoney(progress.saved)} ahorrado</span>
+          <span class="caption">${formatMoney(progress.targetARS)}</span>
+        </div>
+        <div class="goal-stats">
+          <div>
+            <div class="label">Falta</div>
+            <div class="value">${formatMoney(progress.remaining)}</div>
+          </div>
+          <div>
+            <div class="label">Por mes</div>
+            <div class="value">${formatMoney(progress.monthlyQuota)}</div>
+          </div>
+        </div>
+        <div class="caption" style="margin-top:10px">
+          ${progress.isOverdue ? 'La fecha límite ya pasó.' : `Quedan ${progress.daysRemaining} días (${progress.monthsRemaining} ${progress.monthsRemaining === 1 ? 'mes' : 'meses'}).`}
+        </div>
+        ${timeline ? `
+          <div class="chart-wrap" style="margin-top:14px"><canvas id="goal-canvas" aria-label="Evolución del objetivo"></canvas></div>
+          <div class="caption">Línea punteada: el ritmo para llegar a tiempo. Barras: lo que ahorraste cada mes.</div>
+        ` : ''}
+        <button class="btn btn-ghost" id="btn-edit-goal" type="button" style="margin-top:6px">Editar objetivo</button>
+      </div>
+    ` : ''}
+
+    ${insights.length > 0 ? `
+      <div class="section-title">Para tener en cuenta</div>
+      <div class="card card-flush">
+        ${insights.map((text) => `
+          <div class="row" style="align-items:flex-start">
+            <div class="row-icon is-accent" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"></path></svg>
+            </div>
+            <div class="row-main" style="font-size:15px">${escapeHtml(text)}</div>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+
+    <div class="section-title">Gastos de vida por categoría</div>
     <div class="card">
       ${breakdown.length === 0 ? `
-        <div class="empty-state">
-          <div class="icon">🍩</div>
-          <p>Todavía no registraste gastos de vida este mes.</p>
-        </div>
+        <p class="caption">Todavía no registraste gastos de vida este mes.</p>
       ` : `
-        <div class="chart-wrap"><canvas id="donut-canvas"></canvas></div>
-        <div class="chart-legend-list">
-          ${breakdown.map((item, idx) => `
-            <div class="chart-legend-row">
-              <span class="dot" style="background:${CHART_PALETTE[idx % CHART_PALETTE.length]}"></span>
-              <span class="name">${item.subcategory}</span>
-              <span class="pct">${item.pct.toFixed(0)}%</span>
+        <div class="cat-bars">
+          ${breakdown.map((item) => `
+            <div class="cat-bar">
+              <div class="cat-bar-top">
+                <span>${escapeHtml(item.subcategory)}</span>
+                <span class="amount">${formatMoney(item.amount)} · ${item.pct.toFixed(0)}%</span>
+              </div>
+              <div class="track is-thin"><span style="width:${item.pct}%; background:var(--cat-life)"></span></div>
             </div>
           `).join('')}
         </div>
       `}
     </div>
 
-    <div class="section-title">Evolución del objetivo</div>
+    <div class="section-title">Cuánto invertir</div>
     <div class="card">
-      ${!goal ? `
-        <div class="empty-state">
-          <div class="icon">🎯</div>
-          <p>No tenés un objetivo activo. Creá uno para ver tu progreso acá.</p>
-        </div>
-      ` : `
-        <div class="chart-wrap"><canvas id="goal-canvas"></canvas></div>
-        <div class="field-hint" style="margin-top:10px">Línea punteada: ritmo necesario para llegar a tiempo. Barras: lo que ahorraste realmente cada mes.</div>
-      `}
+      <div class="slider-row">
+        <label for="invest-slider" style="font-size:15px">De tu ingreso mensual</label>
+        <span class="slider-value">${investPercent}%</span>
+      </div>
+      <input type="range" id="invest-slider" min="25" max="30" step="1" value="${investPercent}">
+      <div class="slider-caption">Entre 25% y 30%.${plan.hasIncome ? ` Este mes son ${formatMoney(plan.investAmount)}.` : ''}</div>
     </div>
 
     ${past.length > 0 ? `
       <details class="card">
-        <summary class="card-title" style="cursor:pointer">Objetivos anteriores (${past.length})</summary>
+        <summary class="card-title" style="cursor:pointer; margin:0">Objetivos anteriores (${past.length})</summary>
         ${past.map((g) => `
           <div class="goal-history-item">
-            <span>${g.name}</span>
+            <span>${escapeHtml(g.name)}</span>
             <span class="badge ${g.status === 'completed' ? 'badge-completed' : 'badge-archived'}">
               ${g.status === 'completed' ? 'Cumplido' : 'Archivado'}
             </span>
@@ -274,7 +250,6 @@ export function renderSummary() {
     ` : ''}
   `;
 
-  renderLifeBreakdownChart(document.getElementById('donut-canvas'), breakdown);
   renderGoalTimelineChart(document.getElementById('goal-canvas'), timeline);
 
   const dismissInactivityBtn = document.getElementById('btn-dismiss-inactivity');
@@ -346,9 +321,6 @@ export function renderSummary() {
       document.querySelector('[data-tab-target="income"]').click();
     });
   }
-
-  const newGoalBtn = document.getElementById('btn-new-goal');
-  if (newGoalBtn) newGoalBtn.addEventListener('click', () => openGoalModal(null));
 
   const editGoalBtn = document.getElementById('btn-edit-goal');
   if (editGoalBtn) editGoalBtn.addEventListener('click', () => openGoalModal(goal));

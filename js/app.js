@@ -1,6 +1,7 @@
 import { supabase } from './supabase-client.js';
 import { setCurrentEmail } from './auth.js';
-import { getData, subscribe, initState } from './state.js';
+import { getData, subscribe, initState, currentMonthKey } from './state.js';
+import { formatMonthLabel } from './format.js';
 import { applyTheme } from './theme.js';
 import { showToast } from './ui/toast.js';
 import { renderAuthScreen } from './ui/auth-screen.js';
@@ -18,6 +19,13 @@ const renderers = {
   history: renderHistory
 };
 
+const TITLES = {
+  register: 'Registrar',
+  summary: 'Resumen',
+  income: 'Ingresos',
+  history: 'Historial'
+};
+
 let activeTab = 'register';
 let appStarted = false;
 
@@ -32,8 +40,14 @@ function switchTab(tab) {
     document.getElementById(`tab-${t}`).hidden = t !== tab;
   });
   document.querySelectorAll('.nav-item').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.getAttribute('data-tab-target') === tab);
+    const isActive = btn.getAttribute('data-tab-target') === tab;
+    btn.classList.toggle('is-active', isActive);
+    if (isActive) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
+  document.getElementById('page-title').textContent = TITLES[tab];
+  document.getElementById('page-subtitle').textContent = formatMonthLabel(currentMonthKey());
+  window.scrollTo(0, 0);
   renderActiveTab();
 }
 

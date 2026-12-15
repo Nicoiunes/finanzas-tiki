@@ -41,8 +41,7 @@ export function openGoalModal(goal) {
       <button type="submit" class="btn btn-primary">${goal ? 'Guardar cambios' : 'Crear objetivo'}</button>
     </form>
     ${goal ? `
-      <div class="divider-label">Otras acciones</div>
-      <div class="btn-block-row">
+      <div class="btn-block-row" style="margin-top:14px">
         <button class="btn btn-secondary" id="btn-goal-complete" type="button">Marcar cumplido</button>
         <button class="btn btn-danger" id="btn-goal-archive" type="button">Archivar</button>
       </div>

@@ -9,7 +9,7 @@ export function renderIncome() {
   const incomes = sortedIncomes();
 
   container.innerHTML = `
-    <div class="section-title mt-0">Cargar ingreso</div>
+    <div class="section-title mt-0">Ingreso del mes</div>
     <div class="card">
       <form id="income-form">
         <div class="field" id="field-month">
@@ -33,16 +33,13 @@ export function renderIncome() {
       </form>
     </div>
 
-    <div class="section-title">Historial de meses</div>
+    <div class="section-title">Meses cargados</div>
     ${incomes.length === 0 ? `
       <div class="card">
-        <div class="empty-state">
-          <div class="icon">📅</div>
-          <p>Todavía no cargaste ningún mes.</p>
-        </div>
+        <p class="caption">Todavía no cargaste ningún mes.</p>
       </div>
     ` : `
-      <div class="card">
+      <div class="card" style="padding:4px 16px">
         ${incomes.map((i) => `
           <div class="list-item">
             <div class="list-item-main">
@@ -51,10 +48,10 @@ export function renderIncome() {
             </div>
             <div class="list-item-amount amount">${formatMoney(i.salary + i.bonus)}</div>
             <div class="list-item-actions">
-              <button class="icon-btn" data-edit-income="${i.id}" aria-label="Editar" type="button">
+              <button class="icon-btn" data-edit-income="${i.id}" aria-label="Editar ingreso de ${formatMonthLabel(i.month)}" type="button">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
               </button>
-              <button class="icon-btn" data-delete-income="${i.id}" aria-label="Borrar" type="button">
+              <button class="icon-btn" data-delete-income="${i.id}" aria-label="Borrar ingreso de ${formatMonthLabel(i.month)}" type="button">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
               </button>
             </div>
