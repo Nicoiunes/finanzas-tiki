@@ -12,7 +12,7 @@ export function renderAuthScreen() {
   container.innerHTML = `
     <div class="auth-card">
       <img src="icons/icon-192.png" alt="" class="auth-logo">
-      <h1 class="auth-title">Finanzas Tiki</h1>
+      <h1 class="auth-title">Finanpro</h1>
       <p class="auth-subtitle">Tu control financiero personal, en la nube.</p>
 
       <div class="segmented mt-0" id="auth-mode" style="margin-bottom:20px">

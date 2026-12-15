@@ -1,6 +1,6 @@
 {
-  "name": "Finanzas Tiki",
-  "short_name": "Fin. Tiki",
+  "name": "Finanpro",
+  "short_name": "Finanpro",
   "description": "Control financiero personal: gastos de vida, inversión y ahorro hacia tus objetivos.",
   "start_url": "./",
   "scope": "./",

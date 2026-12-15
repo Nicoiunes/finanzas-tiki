@@ -56,7 +56,7 @@ export function exportMonthlyPDF(month) {
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text('Finanzas Tiki', MARGIN, 14);
+  doc.text('Finanpro', MARGIN, 14);
   doc.setFontSize(12);
   doc.setFont('helvetica', 'normal');
   doc.text(`Resumen de ${formatMonthLabel(month)}`, MARGIN, 22);
@@ -145,9 +145,9 @@ export function exportMonthlyPDF(month) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(...COLORS.muted);
-    doc.text(`Finanzas Tiki · Generado el ${new Date().toLocaleDateString('es-AR')}`, MARGIN, PAGE_HEIGHT - 8);
+    doc.text(`Finanpro · Generado el ${new Date().toLocaleDateString('es-AR')}`, MARGIN, PAGE_HEIGHT - 8);
     doc.text(`Página ${i} de ${pageCount}`, PAGE_WIDTH - MARGIN, PAGE_HEIGHT - 8, { align: 'right' });
   }
 
-  doc.save(`finanzas-tiki-${month}.pdf`);
+  doc.save(`finanpro-${month}.pdf`);
 }

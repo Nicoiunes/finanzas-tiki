@@ -26,7 +26,7 @@ export function exportData(data) {
     const a = document.createElement('a');
     const date = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `finanzas-tiki-backup-${date}.json`;
+    a.download = `finanpro-backup-${date}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
