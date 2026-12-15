@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finanzas-tiki-v6';
+const CACHE_NAME = 'finanzas-tiki-v7';
 
 const PRECACHE_PATHS = [
   './',
